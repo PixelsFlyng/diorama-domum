@@ -1,0 +1,117 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// Los tests usan solo las clases puras: compilan contra la salida de main, sin Minecraft.
+sourceSets {
+    test {
+        compileClasspath = sourceSets.main.output
+        runtimeClasspath = output + sourceSets.main.output
+    }
+}
+
+neoForge {
+    version = neo_version
+
+    runs {
+        configureEach {
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+        client {
+            client()
+            gameDirectory = file('run')
+        }
+        clientSinAddon {
+            client()
+            gameDirectory = file('run')
+            loadedMods = []
+        }
+        clientSinEnganche {
+            client()
+            gameDirectory = file('run')
+            systemProperty 'diorama_domum.simular', 'sin-enganche'
+        }
+        clientFallaLectura {
+            client()
+            gameDirectory = file('run')
+            systemProperty 'diorama_domum.simular', 'falla-lectura'
+        }
+        clientFallaSonda {
+            client()
+            gameDirectory = file('run')
+            systemProperty 'diorama_domum.simular', 'falla-sonda'
+        }
+        clientDiorama09 {
+            client()
+            gameDirectory = file('runs/diorama09')
+        }
+        server {
+            server()
+            gameDirectory = file('runs/servidor')
+            programArgument '--nogui'
+        }
+    }
+
+    mods {
+        diorama_domum {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('pruebas', JavaExec) {
+    group = 'verification'
+    description = 'Corre los tests de la logica pura.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dioramadomum.PruebasLogica'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+// Sin JUnit: el runner propio reemplaza a la tarea test.
+tasks.named('test') {
+    enabled = false
+}
+
+tasks.named('check') {
+    dependsOn 'pruebas'
+}
+
+// La licencia MIT viaja dentro de la jar.
+tasks.named('jar') {
+    from('LICENSE') {
+        rename { 'LICENSE_diorama_domum' }
+    }
+}
+
+// Copia la jar a la raiz de la creacion. No es un Copy: su salida seria toda la carpeta padre.
+def jarArchivo = tasks.named('jar').flatMap { it.archiveFile }
+def raiz = layout.projectDirectory.dir('..').asFile
+
+tasks.register('copiarJarALaRaiz') {
+    inputs.file(jarArchivo)
+    doLast {
+        def origen = jarArchivo.get().asFile.toPath()
+        def destino = new File(raiz, origen.fileName.toString()).toPath()
+        java.nio.file.Files.copy(origen, destino, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
+tasks.named('build') {
+    finalizedBy 'copiarJarALaRaiz'
+}
